@@ -1,0 +1,939 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>科目＆年間出席率管理</title>
+    <!-- グラフ描画用ライブラリ Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        :root {
+            --bg-body: #f8fafc;
+            --bg-card: #ffffff;
+            --text-main: #0f172a;
+            --text-sub: #64748b;
+            --border-light: #e2e8f0;
+            --accent-safe: #10b981;
+            --accent-warn: #f59e0b;
+            --accent-danger: #ef4444;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background-color: var(--bg-body);
+            color: var(--text-main);
+            max-width: 500px;
+            margin: 0 auto;
+            padding: 16px 14px 70px;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        /* ヘッダー（タイトル＋追加ボタン） */
+        .app-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 14px;
+        }
+
+        h1 {
+            font-size: 1.15rem;
+            margin: 0;
+            font-weight: 700;
+            letter-spacing: -0.02em;
+        }
+
+        .btn-header-add {
+            background: var(--text-main);
+            color: white;
+            border: none;
+            border-radius: 999px;
+            padding: 6px 14px;
+            font-size: 0.8rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: opacity 0.2s;
+        }
+        .btn-header-add:active { opacity: 0.7; }
+
+        /* 折りたたみ式 科目追加パネル */
+        .add-panel {
+            display: none;
+            background: var(--bg-card);
+            border: 1px solid var(--border-light);
+            border-radius: 16px;
+            padding: 14px;
+            margin-bottom: 14px;
+            box-shadow: 0 4px 12px rgba(15, 23, 42, 0.04);
+        }
+        .add-panel.open { display: block; }
+
+        .add-panel-title {
+            font-size: 0.82rem;
+            font-weight: 700;
+            color: var(--text-sub);
+            margin-bottom: 8px;
+        }
+
+        .form-row {
+            display: flex;
+            gap: 8px;
+            margin-bottom: 10px;
+        }
+
+        input {
+            padding: 9px 12px;
+            border: 1px solid var(--border-light);
+            border-radius: 10px;
+            font-size: 0.9rem;
+            width: 100%;
+            box-sizing: border-box;
+            background: #f8fafc;
+            color: var(--text-main);
+        }
+        input:focus {
+            outline: none;
+            border-color: #94a3b8;
+            background: #ffffff;
+        }
+
+        .btn-submit {
+            width: 100%;
+            padding: 10px;
+            background: var(--text-main);
+            color: white;
+            border: none;
+            border-radius: 10px;
+            font-weight: 600;
+            font-size: 0.88rem;
+            cursor: pointer;
+        }
+
+        /* 年間トータル（90%基準）ダッシュボード */
+        .total-box {
+            background: linear-gradient(145deg, #1e293b, #0f172a);
+            color: white;
+            padding: 18px;
+            border-radius: 20px;
+            margin-bottom: 14px;
+            box-shadow: 0 8px 20px rgba(15, 23, 42, 0.12);
+        }
+
+        .total-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 0.78rem;
+            color: #94a3b8;
+            margin-bottom: 8px;
+        }
+
+        .total-main {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-end;
+            margin-bottom: 12px;
+        }
+
+        .total-remain-wrap {
+            display: flex;
+            flex-direction: column;
+        }
+
+        .total-remain {
+            font-size: 1.45rem;
+            font-weight: 800;
+            color: #34d399;
+            line-height: 1.2;
+        }
+        .total-remain.warn { color: #fbbf24; }
+        .total-remain.danger { color: #f87171; }
+        .total-remain.empty { color: #e2e8f0; font-size: 1.15rem; }
+
+        .total-days {
+            font-size: 0.82rem;
+            color: #cbd5e1;
+            margin-top: 2px;
+            font-weight: 500;
+        }
+
+        .total-rate-box {
+            text-align: right;
+        }
+
+        .total-rate-label {
+            font-size: 0.7rem;
+            color: #94a3b8;
+            display: block;
+        }
+
+        .total-rate {
+            font-size: 1.35rem;
+            font-weight: 800;
+            letter-spacing: -0.02em;
+        }
+
+        .total-sub {
+            font-size: 0.75rem;
+            color: #94a3b8;
+            margin-top: 8px;
+            display: flex;
+            justify-content: space-between;
+        }
+
+        /* グラフ折りたたみバー */
+        .chart-accordion {
+            background: var(--bg-card);
+            border: 1px solid var(--border-light);
+            border-radius: 16px;
+            margin-bottom: 14px;
+            overflow: hidden;
+        }
+
+        .chart-toggle {
+            width: 100%;
+            background: none;
+            border: none;
+            padding: 12px 16px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 0.85rem;
+            font-weight: 700;
+            color: var(--text-main);
+            cursor: pointer;
+        }
+
+        .chart-toggle-hint {
+            font-size: 0.75rem;
+            color: var(--text-sub);
+            font-weight: 500;
+        }
+
+        .chart-body {
+            display: none;
+            padding: 0 16px 14px;
+            border-top: 1px solid #f1f5f9;
+        }
+        .chart-body.open { display: block; }
+
+        .chart-legend {
+            display: flex;
+            justify-content: flex-end;
+            gap: 12px;
+            font-size: 0.7rem;
+            color: var(--text-sub);
+            margin: 8px 0 4px;
+        }
+
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+        }
+
+        .legend-line-90 {
+            width: 12px;
+            border-top: 2px dashed #94a3b8;
+        }
+
+        .legend-line-80 {
+            width: 12px;
+            border-top: 2px dashed var(--accent-danger);
+        }
+
+        .chart-container {
+            position: relative;
+            height: 170px;
+            width: 100%;
+        }
+
+        /* 科目カード（2列グリッド） */
+        .subject-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 10px;
+        }
+
+        @media (max-width: 350px) {
+            .subject-grid { grid-template-columns: 1fr; }
+        }
+
+        /* 科目ゼロ時の空状態ガイド */
+        .empty-state {
+            grid-column: 1 / -1;
+            background: var(--bg-card);
+            border: 1.5px dashed #cbd5e1;
+            border-radius: 16px;
+            padding: 28px 16px;
+            text-align: center;
+            color: var(--text-sub);
+        }
+        .empty-state-title {
+            font-size: 0.95rem;
+            font-weight: 700;
+            color: var(--text-main);
+            margin-bottom: 6px;
+        }
+        .empty-state-desc {
+            font-size: 0.8rem;
+            line-height: 1.5;
+            margin-bottom: 14px;
+        }
+        .btn-empty-add {
+            background: var(--text-main);
+            color: white;
+            border: none;
+            border-radius: 999px;
+            padding: 9px 18px;
+            font-size: 0.84rem;
+            font-weight: 600;
+            cursor: pointer;
+        }
+
+        .card {
+            background: var(--bg-card);
+            border: 1px solid var(--border-light);
+            border-radius: 16px;
+            padding: 13px;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            transition: border-color 0.2s;
+        }
+        .card.warn { border-color: #fde68a; }
+        .card.danger { border-color: #fecaca; }
+
+        .card-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            gap: 4px;
+            margin-bottom: 2px;
+        }
+
+        .subject-name {
+            font-size: 0.96rem;
+            font-weight: 700;
+            line-height: 1.25;
+            word-break: break-all;
+            color: var(--text-main);
+        }
+
+        .btn-menu {
+            background: none;
+            border: none;
+            color: #94a3b8;
+            font-size: 0.9rem;
+            cursor: pointer;
+            padding: 0 2px;
+            line-height: 1;
+        }
+        .btn-menu:hover { color: var(--text-main); }
+
+        .meta-info {
+            font-size: 0.7rem;
+            color: var(--text-sub);
+            margin-bottom: 9px;
+        }
+
+        /* 残りコマ＋日数換算ピル */
+        .remain-box {
+            background: #f1f5f9;
+            border-radius: 10px;
+            padding: 7px 6px;
+            text-align: center;
+            margin-bottom: 8px;
+        }
+        .remain-box.warn {
+            background: #fef3c7;
+        }
+        .remain-box.danger {
+            background: #fee2e2;
+        }
+
+        .remain-koma {
+            display: block;
+            font-size: 0.88rem;
+            font-weight: 800;
+            color: var(--text-main);
+        }
+        .remain-box.warn .remain-koma { color: #b45309; }
+        .remain-box.danger .remain-koma { color: #b91c1c; }
+
+        .remain-days {
+            display: block;
+            font-size: 0.7rem;
+            color: var(--text-sub);
+            margin-top: 1px;
+            font-weight: 600;
+        }
+        .remain-box.warn .remain-days { color: #d97706; }
+        .remain-box.danger .remain-days { color: #dc2626; }
+
+        .rate-row {
+            display: flex;
+            justify-content: space-between;
+            font-size: 0.72rem;
+            font-weight: 600;
+            color: var(--text-sub);
+            margin-bottom: 5px;
+        }
+
+        /* HPバー */
+        .bar-bg {
+            width: 100%;
+            height: 6px;
+            background: #e2e8f0;
+            border-radius: 999px;
+            overflow: hidden;
+            margin-bottom: 10px;
+        }
+        .total-box .bar-bg {
+            background: #334155;
+            height: 7px;
+            margin-bottom: 2px;
+        }
+
+        .bar-fill {
+            height: 100%;
+            background: var(--accent-safe);
+            transition: width 0.3s ease, background-color 0.3s ease;
+        }
+        .total-box .bar-fill { background: #34d399; }
+        .bar-fill.warn { background: var(--accent-warn); }
+        .bar-fill.danger { background: var(--accent-danger); }
+
+        /* 操作ボタン */
+        button {
+            touch-action: manipulation;
+        }
+
+        .btn-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 6px;
+            margin-bottom: 6px;
+        }
+
+        .btn-grid button {
+            padding: 7px 4px;
+            border-radius: 8px;
+            font-weight: 700;
+            font-size: 0.74rem;
+            cursor: pointer;
+            line-height: 1.25;
+            transition: background-color 0.15s;
+        }
+
+        .btn-absent-day {
+            background: #0f172a;
+            color: #ffffff;
+            border: 1px solid #0f172a;
+        }
+        .btn-absent-day:active { background: #334155; }
+
+        .btn-late-koma {
+            background: #ffffff;
+            color: #0f172a;
+            border: 1px solid #cbd5e1;
+        }
+        .btn-late-koma:active { background: #f1f5f9; }
+
+        .btn-undo {
+            width: 100%;
+            padding: 5px;
+            background: transparent;
+            color: var(--text-sub);
+            border: none;
+            border-radius: 6px;
+            font-size: 0.7rem;
+            font-weight: 600;
+            cursor: pointer;
+        }
+        .btn-undo:hover:not(:disabled) {
+            background: #f1f5f9;
+            color: var(--text-main);
+        }
+        .btn-undo:disabled {
+            opacity: 0.35;
+            cursor: default;
+        }
+
+        /* フッター（リセット機能） */
+        .footer-tools {
+            margin-top: 28px;
+            text-align: center;
+        }
+        .btn-reset {
+            background: none;
+            border: 1px solid var(--border-light);
+            color: var(--text-sub);
+            padding: 7px 14px;
+            border-radius: 999px;
+            font-size: 0.75rem;
+            cursor: pointer;
+        }
+    </style>
+</head>
+<body>
+    <!-- ヘッダー -->
+    <header class="app-header">
+        <h1>出席・欠課カウンター</h1>
+        <button class="btn-header-add" onclick="toggleAddPanel()">＋ 科目追加</button>
+    </header>
+
+    <!-- 科目追加パネル -->
+    <div class="add-panel" id="addPanel">
+        <div class="add-panel-title">新しい科目を登録</div>
+        <div class="form-row">
+            <input type="text" id="newName" placeholder="科目名（例：Java）">
+            <input type="number" id="newTotal" placeholder="年間コマ数" min="1">
+        </div>
+        <button class="btn-submit" onclick="addSubject()">リストに追加する</button>
+    </div>
+
+    <!-- 年間トータル（90%ライン） -->
+    <div class="total-box" id="totalBox"></div>
+
+    <!-- 科目別出席率（折りたたみ棒グラフ） -->
+    <div class="chart-accordion" id="chartAccordion">
+        <button class="chart-toggle" onclick="toggleChart()">
+            <span>📊 科目別 出席率グラフ 📊</span>
+            <span class="chart-toggle-hint" id="chartToggleHint">開く ▼</span>
+        </button>
+        <div class="chart-body" id="chartBody">
+            <div class="chart-legend">
+                <span class="legend-item"><span class="legend-line-90"></span>90%目安</span>
+                <span class="legend-item"><span class="legend-line-80"></span>80%下限</span>
+            </div>
+            <div class="chart-container">
+                <canvas id="attendanceChart"></canvas>
+            </div>
+        </div>
+    </div>
+
+    <!-- 各科目カード（2列グリッド・80%ライン） -->
+    <div class="subject-grid" id="subjectList"></div>
+
+    <!-- リセット -->
+    <div class="footer-tools" id="footerTools">
+        <button class="btn-reset" onclick="resetAllData()">データを初期化 / リセット</button>
+    </div>
+
+    <script>
+        // 初期状態は空（ユーザーが自分の科目を登録する）
+        const STORAGE_KEY = 'mySubjects_custom_v1';
+        let subjects = JSON.parse(localStorage.getItem(STORAGE_KEY)) || [];
+        let chartInstance = null;
+        let isChartOpen = false;
+
+        // XSS対策用エスケープ関数
+        function escapeHTML(str) {
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#039;');
+        }
+
+        // コマ数を日数換算（1日=6コマ）テキストにする
+        function formatDays(koma) {
+            const absKoma = Math.abs(koma);
+            const days = (absKoma / 6).toFixed(1).replace(/\.0$/, '');
+            return `約 ${days} 日分`;
+        }
+
+        function openAddPanel() {
+            const panel = document.getElementById('addPanel');
+            panel.classList.add('open');
+            document.getElementById('newName').focus();
+        }
+
+        function toggleAddPanel() {
+            const panel = document.getElementById('addPanel');
+            panel.classList.toggle('open');
+            if (panel.classList.contains('open')) {
+                document.getElementById('newName').focus();
+            }
+        }
+
+        function toggleChart() {
+            isChartOpen = !isChartOpen;
+            const body = document.getElementById('chartBody');
+            const hint = document.getElementById('chartToggleHint');
+            body.classList.toggle('open', isChartOpen);
+            hint.textContent = isChartOpen ? '閉じる ▲' : '開く ▼';
+            if (isChartOpen) {
+                renderChart();
+            }
+        }
+
+        function saveAndRender() {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(subjects));
+            render();
+        }
+
+        function render() {
+            const hasSubjects = subjects.length > 0;
+            document.getElementById('chartAccordion').style.display = hasSubjects ? 'block' : 'none';
+            document.getElementById('footerTools').style.display = hasSubjects ? 'block' : 'none';
+
+            // 科目が0件のときは追加フォームを自動で開く
+            if (!hasSubjects) {
+                document.getElementById('addPanel').classList.add('open');
+            }
+
+            renderTotal();
+            if (isChartOpen && hasSubjects) renderChart();
+            renderSubjects();
+        }
+
+        // 年間全体（90%基準）の描画
+        function renderTotal() {
+            if (subjects.length === 0) {
+                document.getElementById('totalBox').innerHTML = `
+                    <div class="total-header">
+                        <span>年間トータル（90%基準）</span>
+                        <span>未登録</span>
+                    </div>
+                    <div class="total-main">
+                        <div class="total-remain-wrap">
+                            <span class="total-remain empty">まずは科目を登録しよう</span>
+                            <span class="total-days">上のフォームから科目名と年間コマ数を入力</span>
+                        </div>
+                        <div class="total-rate-box">
+                            <span class="total-rate-label">年間出席率</span>
+                            <span class="total-rate">--%</span>
+                        </div>
+                    </div>
+                    <div class="bar-bg">
+                        <div class="bar-fill" style="width: 100%"></div>
+                    </div>
+                `;
+                return;
+            }
+
+            const totalClasses = subjects.reduce((sum, s) => sum + s.total, 0);
+            const totalAbsent = subjects.reduce((sum, s) => sum + s.absent, 0);
+            const totalAttended = totalClasses - totalAbsent;
+
+            const maxTotalAbsent = Math.floor(totalClasses * 0.1);
+            const remainTotal = maxTotalAbsent - totalAbsent;
+            const currentRate = totalClasses > 0 ? ((totalAttended / totalClasses) * 100).toFixed(1) : '100.0';
+
+            let statusClass = '';
+            let statusMsg = `あと ${remainTotal} コマ休める`;
+            let daysMsg = `（1日6コマ換算で ${formatDays(remainTotal)}）`;
+
+            if (remainTotal <= 6 && remainTotal > 0) {
+                statusClass = 'warn';
+                statusMsg = `あと ${remainTotal} コマ（注意）`;
+            } else if (remainTotal === 0) {
+                statusClass = 'danger';
+                statusMsg = `残り 0 コマ（90%限界）`;
+                daysMsg = `（これ以上休むと年間90%割れ）`;
+            } else if (remainTotal < 0) {
+                statusClass = 'danger';
+                statusMsg = `年間90%未満（${Math.abs(remainTotal)}コマ超過）`;
+                daysMsg = `（${formatDays(remainTotal)} オーバー）`;
+            }
+
+            const ratio = maxTotalAbsent > 0 ? Math.max(0, Math.min(100, (remainTotal / maxTotalAbsent) * 100)) : 0;
+
+            document.getElementById('totalBox').innerHTML = `
+                <div class="total-header">
+                    <span>年間トータル（90%基準）</span>
+                    <span>上限 ${maxTotalAbsent} コマ</span>
+                </div>
+                <div class="total-main">
+                    <div class="total-remain-wrap">
+                        <span class="total-remain ${statusClass}">${statusMsg}</span>
+                        <span class="total-days">${daysMsg}</span>
+                    </div>
+                    <div class="total-rate-box">
+                        <span class="total-rate-label">年間出席率</span>
+                        <span class="total-rate">${currentRate}%</span>
+                    </div>
+                </div>
+                <div class="bar-bg">
+                    <div class="bar-fill ${statusClass}" style="width: ${ratio}%"></div>
+                </div>
+                <div class="total-sub">
+                    <span>全科目 ${totalClasses} コマ</span>
+                    <span>現在欠席 ${totalAbsent} コマ（${formatDays(totalAbsent)}）</span>
+                </div>
+            `;
+        }
+
+        // 80%と90%の基準線をグラフ上に描画するカスタムプラグイン
+        const thresholdLinesPlugin = {
+            id: 'thresholdLines',
+            afterDatasetsDraw(chart) {
+                const { ctx, chartArea: { left, right }, scales: { y } } = chart;
+                if (!y) return;
+
+                const drawDashedLine = (value, color) => {
+                    const yPos = y.getPixelForValue(value);
+                    if (yPos < y.top || yPos > y.bottom) return;
+                    ctx.save();
+                    ctx.beginPath();
+                    ctx.setLineDash([4, 4]);
+                    ctx.lineWidth = 1.5;
+                    ctx.strokeStyle = color;
+                    ctx.moveTo(left, yPos);
+                    ctx.lineTo(right, yPos);
+                    ctx.stroke();
+                    ctx.restore();
+                };
+
+                drawDashedLine(90, '#94a3b8');
+                drawDashedLine(80, '#ef4444');
+            }
+        };
+
+        // 科目別 棒グラフの描画
+        function renderChart() {
+            const ctx = document.getElementById('attendanceChart').getContext('2d');
+
+            const labels = subjects.map(s => s.name.length > 6 ? s.name.slice(0, 6) + '…' : s.name);
+            const rates = subjects.map(s => {
+                const attended = s.total - s.absent;
+                return s.total > 0 ? Number(((attended / s.total) * 100).toFixed(1)) : 100;
+            });
+
+            const barColors = subjects.map(s => {
+                const maxAbsent = Math.floor(s.total * 0.2);
+                const remain = maxAbsent - s.absent;
+                if (remain <= 0) return '#ef4444';
+                if (remain <= 6) return '#f59e0b';
+                return '#10b981';
+            });
+
+            if (chartInstance) {
+                chartInstance.destroy();
+            }
+
+            const minRate = rates.length > 0 ? Math.min(...rates) : 100;
+            const yMin = Math.max(0, Math.min(70, Math.floor(minRate / 10) * 10));
+
+            chartInstance = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: '出席率',
+                        data: rates,
+                        backgroundColor: barColors,
+                        borderRadius: 6,
+                        barPercentage: 0.5
+                    }]
+                },
+                plugins: [thresholdLinesPlugin],
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: {
+                            callbacks: {
+                                title: (items) => subjects[items[0].dataIndex].name,
+                                label: (ctx) => {
+                                    const sub = subjects[ctx.dataIndex];
+                                    const remain = Math.floor(sub.total * 0.2) - sub.absent;
+                                    return `出席率: ${ctx.parsed.y}%（あと${remain}コマ）`;
+                                }
+                            }
+                        }
+                    },
+                    scales: {
+                        y: {
+                            min: yMin,
+                            max: 100,
+                            ticks: {
+                                font: { size: 10 },
+                                color: '#64748b',
+                                callback: (val) => val + '%'
+                            },
+                            grid: { color: '#f1f5f9' }
+                        },
+                        x: {
+                            ticks: { font: { size: 10 }, color: '#475569' },
+                            grid: { display: false }
+                        }
+                    }
+                }
+            });
+        }
+
+        // 各科目（80%基準・2列カード）の描画
+        function renderSubjects() {
+            const listEl = document.getElementById('subjectList');
+            listEl.innerHTML = '';
+
+            if (subjects.length === 0) {
+                listEl.innerHTML = `
+                    <div class="empty-state">
+                        <div class="empty-state-title">まだ科目が登録されていません</div>
+                        <div class="empty-state-desc">
+                            シラバスや時間割を見ながら、自分の科目名と<br>年間コマ数（例：140、105、70など）を追加してください。
+                        </div>
+                        <button class="btn-empty-add" onclick="openAddPanel()">＋ 最初の科目を入力する</button>
+                    </div>
+                `;
+                return;
+            }
+
+            subjects.forEach(sub => {
+                if (!sub.history) sub.history = [];
+                const maxAbsent = Math.floor(sub.total * 0.2);
+                const remain = maxAbsent - sub.absent;
+                const attended = sub.total - sub.absent;
+                const rate = sub.total > 0 ? ((attended / sub.total) * 100).toFixed(1) : '100.0';
+
+                let statusClass = '';
+                let komaText = `あと ${remain} コマ`;
+                let daysText = formatDays(remain);
+
+                if (remain <= 6 && remain > 0) {
+                    statusClass = 'warn';
+                    komaText = `あと ${remain} コマ（注意）`;
+                } else if (remain === 0) {
+                    statusClass = 'danger';
+                    komaText = `残り 0 コマ`;
+                    daysText = `80%ギリギリ`;
+                } else if (remain < 0) {
+                    statusClass = 'danger';
+                    komaText = `${Math.abs(remain)} コマ超過`;
+                    daysText = `80%ライン割れ`;
+                }
+
+                const ratio = maxAbsent > 0 ? Math.max(0, Math.min(100, (remain / maxAbsent) * 100)) : 0;
+                const canUndo = sub.history.length > 0 || sub.absent > 0;
+                const lastDelta = sub.history.length > 0 ? sub.history[sub.history.length - 1] : 1;
+
+                const card = document.createElement('div');
+                card.className = `card ${statusClass}`;
+                card.innerHTML = `
+                    <div>
+                        <div class="card-header">
+                            <span class="subject-name">${escapeHTML(sub.name)}</span>
+                            <button class="btn-menu" onclick="openSubjectMenu(${sub.id})" title="編集・削除">︙</button>
+                        </div>
+                        <div class="meta-info">全${sub.total}コマ / 上限${maxAbsent}コマ</div>
+                        <div class="remain-box ${statusClass}">
+                            <span class="remain-koma">${komaText}</span>
+                            <span class="remain-days">${daysText}</span>
+                        </div>
+                        <div class="rate-row">
+                            <span>出席 ${rate}%</span>
+                            <span>欠席 ${sub.absent}コマ</span>
+                        </div>
+                        <div class="bar-bg">
+                            <div class="bar-fill ${statusClass}" style="width: ${ratio}%"></div>
+                        </div>
+                    </div>
+                    <div>
+                        <div class="btn-grid">
+                            <button class="btn-absent-day" onclick="addAbsent(${sub.id}, 6)">休み<br>+6コマ</button>
+                            <button class="btn-late-koma" onclick="addAbsent(${sub.id}, 1)">遅刻<br>+1コマ</button>
+                        </div>
+                        <button class="btn-undo" onclick="undoAbsent(${sub.id})" ${!canUndo ? 'disabled' : ''}>
+                            ↩ 戻す${canUndo && sub.history.length > 0 ? ` (-${lastDelta})` : ''}
+                        </button>
+                    </div>
+                `;
+                listEl.appendChild(card);
+            });
+        }
+
+        function addSubject() {
+            const nameInput = document.getElementById('newName');
+            const totalInput = document.getElementById('newTotal');
+
+            const name = nameInput.value.trim();
+            const total = Number(totalInput.value);
+
+            if (!name || total <= 0) {
+                alert('科目名と年間コマ数を正しく入力してください');
+                return;
+            }
+
+            subjects.push({
+                id: Date.now(),
+                name: name,
+                total: total,
+                absent: 0,
+                history: []
+            });
+
+            nameInput.value = '';
+            totalInput.value = '';
+            nameInput.focus();
+            saveAndRender();
+        }
+
+        // 三点リーダー（︙）から編集または削除を選択
+        function openSubjectMenu(id) {
+            const target = subjects.find(s => s.id === id);
+            if (!target) return;
+
+            const action = prompt(`「${target.name}」のメニュー：\n1 を入力 → 科目名・コマ数を編集\n2 を入力 → この科目を削除`);
+            if (action === '1') {
+                const newName = prompt('科目名を変更:', target.name);
+                if (newName === null) return;
+                const newTotal = prompt('年間コマ数を変更:', target.total);
+                if (newTotal === null) return;
+
+                const totalNum = Number(newTotal);
+                if (newName.trim() && totalNum > 0) {
+                    target.name = newName.trim();
+                    target.total = totalNum;
+                    saveAndRender();
+                } else {
+                    alert('正しい値を入力してください');
+                }
+            } else if (action === '2') {
+                if (confirm(`「${target.name}」を削除しますか？`)) {
+                    subjects = subjects.filter(s => s.id !== id);
+                    saveAndRender();
+                }
+            }
+        }
+
+        function addAbsent(id, koma) {
+            const target = subjects.find(s => s.id === id);
+            if (target) {
+                if (!target.history) target.history = [];
+                target.absent += koma;
+                target.history.push(koma);
+                saveAndRender();
+            }
+        }
+
+        function undoAbsent(id) {
+            const target = subjects.find(s => s.id === id);
+            if (target) {
+                if (!target.history) target.history = [];
+                const lastDelta = target.history.length > 0 ? target.history.pop() : 1;
+                target.absent = Math.max(0, target.absent - lastDelta);
+                saveAndRender();
+            }
+        }
+
+        function resetAllData() {
+            const choice = prompt('初期化メニュー：\n1 を入力 → 欠席カウントのみ0に戻す\n2 を入力 → 全科目を空にして最初から作り直す');
+            if (choice === '1') {
+                subjects.forEach(s => { s.absent = 0; s.history = []; });
+                saveAndRender();
+            } else if (choice === '2') {
+                subjects = [];
+                saveAndRender();
+            }
+        }
+
+        render();
+    </script>
+</body>
+</html>
